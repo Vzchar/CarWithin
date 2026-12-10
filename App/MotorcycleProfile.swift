@@ -169,7 +169,7 @@ enum MotorcycleProfile: String, CaseIterable {
         }
         if transport == .kove24 { text += "\n" + CWL("打开仪表互联页面并加入仪表 Wi-Fi，启动后会自动搜索仪表蓝牙。") }
         if self == .kove321RRS {
-            return CWL("先彻底退出凯越官方 App，让 iPhone 加入仪表 Wi-Fi，在仪表长按左侧手把「上键」进入投屏，再在这里启动 CarPlay。输出 1280×640，有效视口 y=78、高 484；蓝牙可不选，仪表会自行回连。")
+            return CWL("先彻底退出凯越官方 App，让 iPhone 加入仪表 Wi-Fi，在仪表长按左侧手把「上键」进入投屏，再在这里启动 CarPlay。输出 1280×640，CarPlay 区 1280×484 居中（上下各 78 px 黑边），可在「显示区域」里微调；蓝牙可不选，仪表会自行回连。")
         }
         if transport == .thinkerRide { text += "\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }
         if self == .kove450Rally || self == .kove450R { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
