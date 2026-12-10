@@ -20,7 +20,7 @@ final class ThinkerRideConnection: @unchecked Sendable {
         guard !closed else { sock.close(); throw TailingError.closed }
         resources.append(sock); return sock
     }
-    func start(local: String, target: String, device: UUID) throws -> (Int, Int) {
+    func start(local: String, target: String, device: UUID?) throws -> (Int, Int) {
         do {
             // All listeners must be ready before BLE mirror-start makes the dash dial in.
             for port: UInt16 in [17818, 15457, 15456] {
@@ -40,11 +40,20 @@ final class ThinkerRideConnection: @unchecked Sendable {
                     } catch { fail(error) }
                 }
             }
-            ble.connect(id: device, byteCat: profile.byteCatBLE, ready: { [weak self] in
-                guard let self else { return }
-                self.condition.lock(); self.paired = true; self.condition.broadcast(); self.condition.unlock()
-                self.log("ThinkerRide 蓝牙已确认配对并请求投屏")
-            }, failure: { [weak self] message in self?.fail(ConfigurationError(message)) })
+            if let device {
+                ble.connect(id: device, byteCat: profile.byteCatBLE, ready: { [weak self] in
+                    guard let self else { return }
+                    self.condition.lock(); self.paired = true; self.condition.broadcast(); self.condition.unlock()
+                    self.log("ThinkerRide 蓝牙已确认配对并请求投屏")
+                }, failure: { [weak self] message in
+                    // 蓝牙失败不再终止会话：部分思骑仪表会自行回连
+                    self?.log("蓝牙投屏指令未送达：\(message)，改为等待仪表自行回连")
+                })
+            } else {
+                self.log("未选择仪表蓝牙，改为等待仪表自行回连 17818 / 15457 / 15456")
+                // 没有蓝牙握手时，把就绪条件交给视频通道，避免一直等到 90 秒超时
+                condition.lock(); paired = true; condition.broadcast(); condition.unlock()
+            }
             condition.lock(); defer { condition.unlock() }
             let deadline = Date().addingTimeInterval(90)
             while !closed && error == nil && (video == nil || !paired) {

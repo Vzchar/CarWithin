@@ -210,7 +210,7 @@ struct ReceiverConfiguration {
                       UInt32(bigEndian: target.s_addr) < 0xe0000000,
                       !ip.hasSuffix(".0"), !ip.hasSuffix(".255") else { throw ConfigurationError(CWL("请输入有效的仪表 IPv4 地址。")) }
             }
-            if profile.transport == .thinkerRide && motorcycleBluetoothID == nil { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
+            if profile.transport == .thinkerRide && profile.usesThinkerBLE && motorcycleBluetoothID == nil { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
         }
         if let eylinkAddress, !eylinkAddress.isEmpty {
             var target = in_addr()

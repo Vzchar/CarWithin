@@ -11,6 +11,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove800XHard, voge250RR
     case benelli552X2024, benelli552X2024Test2, benelli552X2025, benelli552X2026
     case zontes150D
+    case kove321RRS
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -21,7 +22,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450RRManIsland2: return .kove450RRH264
         case .shouqu, .shouqu5, .shouqu62, .shouqu5JPEG: return .shouqu
         case .kove625X, .moriniXCape1200: return .yunmo
-        case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
+        case .kove321RRS, .kove450Rally, .kove800X, .kove450R: return .thinkerRide
         default: return .easyConn
         }
     }
@@ -43,7 +44,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
-            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL"]
+            .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL", .kove321RRS: "凯越 321RR-S（思骑）"]
         return CWL(names[self]!)
     }
     var isExperimental: Bool {
@@ -79,7 +80,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .kove800XHard { return 800 }
         if self == .shouqu5JPEG { return 480 }
         if let shouquVideoSize { return shouquVideoSize.height }
-        switch self { case .cfmoto500SR: return 386; case .kove800XEasyConn: return 832; case .kove800XTravel24: return 1024; case .vogeSR150C: return 800; case .kove450RR, .kove450RRManIsland2: return 352; case .kove650, .kove450R: return 640; case .voge250RR, .sundiroNS125LA, .qjSaisai600RS, .kove450RRHighPerf: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
+        switch self { case .cfmoto500SR: return 386; case .kove800XEasyConn: return 832; case .kove800XTravel24: return 1024; case .vogeSR150C: return 800; case .kove450RR, .kove450RRManIsland2: return 352; case .kove650, .kove450R, .kove321RRS: return 640; case .voge250RR, .sundiroNS125LA, .qjSaisai600RS, .kove450RRHighPerf: return 480; case .zongshenRT150E: return 720; case .shouqu: return 416; case .kove625X, .koveInstrument: return 480; case .moriniXCape1200: return 464
         case .kove450Rally: return 640; case .kove800X: return 1024; case .ns150la: return 768; case .ns150gx25: return 700; default: return 720 }
     }
     var shouquVideoSize: (width: Int, height: Int)? {
@@ -101,6 +102,8 @@ enum MotorcycleProfile: String, CaseIterable {
         return transport == .yunmo ? "192.168.4.1" : ""
     }
     var usesEryaPorts: Bool { transport == .erya || transport == .kove450RRH264 }
+    /// 321RR-S 允许不选蓝牙，靠仪表自行回连。
+    var usesThinkerBLE: Bool { self != .kove321RRS }
     var byteCatBLE: Bool { self == .kove450Rally }
     var detail: String {
         if self == .shouqu62 { return "H.264 · TCP 10920" }
@@ -165,6 +168,9 @@ enum MotorcycleProfile: String, CaseIterable {
             text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
         }
         if transport == .kove24 { text += "\n" + CWL("打开仪表互联页面并加入仪表 Wi-Fi，启动后会自动搜索仪表蓝牙。") }
+        if self == .kove321RRS {
+            return CWL("先彻底退出凯越官方 App，让 iPhone 加入仪表 Wi-Fi，在仪表长按左侧手把「上键」进入投屏，再在这里启动 CarPlay。输出 1280×640，有效视口 y=78、高 484；蓝牙可不选，仪表会自行回连。")
+        }
         if transport == .thinkerRide { text += "\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }
         if self == .kove450Rally || self == .kove450R { text += "\n" + CWL("连接过程中，在仪表上长按向上键开启投屏。") }
         if self == .cfmoto675SRR { text += "\n" + CWL("部分固件使用 Wi-Fi Direct；需先确认 iPhone 能加入仪表网络，不能保证所有固件可用。") }

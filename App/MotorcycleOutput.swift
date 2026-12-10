@@ -115,7 +115,7 @@ final class MotorcycleOutput {
                     else if let kove450RR { size = try kove450RR.start() }
                     else if let shouqu { size = try shouqu.start() }
                     else if let yunmo { size = try yunmo.start(local: localAddress, target: targetAddress) }
-                    else if let thinker, let device { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
+                    else if let thinker { size = try thinker.start(local: localAddress, target: targetAddress, device: device) }
                     else { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
                     guard active else { return }
                     queue.sync { encodeWidth = size.0; encodeHeight = size.1 }
