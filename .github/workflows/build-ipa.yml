@@ -15,6 +15,19 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # 身份资源不进仓库，构建时从官方 v1.0.10 IPA 取（维护者声明的做法）
+      - name: Fetch MFi accessory identity
+        run: |
+          set -euo pipefail
+          curl -sSL -o /tmp/cw1010.ipa \
+            https://github.com/xmz28/CarWithin/releases/download/v1.0.10/CarWithin-1.0.10-unsigned.ipa
+          mkdir -p /tmp/cw1010
+          unzip -q -o /tmp/cw1010.ipa -d /tmp/cw1010
+          APP=$(find /tmp/cw1010/Payload -maxdepth 1 -name "*.app" | head -n 1)
+          mkdir -p App/BundledIdentity
+          cp "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963" App/BundledIdentity/
+          ls -l App/BundledIdentity
+
       - name: Generate Xcode project
         env:
           TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
