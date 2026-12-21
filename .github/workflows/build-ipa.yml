@@ -1,66 +1,39 @@
-name: Build unsigned IPA
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-
-jobs:
-  build:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      # 身份资源不进仓库，构建时从官方 v1.0.10 IPA 取（维护者声明的做法）
-      - name: Fetch MFi accessory identity
+      - name: Fetch MFi identity
         run: |
           set -euo pipefail
-          curl -sSL -o /tmp/cw1010.ipa \
-            https://github.com/xmz28/CarWithin/releases/download/v1.0.10/CarWithin-1.0.10-unsigned.ipa
-          mkdir -p /tmp/cw1010
+          curl -sSL -o /tmp/cw1010.ipa https://github.com/xmz28/CarWithin/releases/download/v1.0.10/CarWithin-1.0.10-unsigned.ipa
           unzip -q -o /tmp/cw1010.ipa -d /tmp/cw1010
           APP=$(find /tmp/cw1010/Payload -maxdepth 1 -name "*.app" | head -n 1)
-          mkdir -p App/BundledIdentity
-          cp "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963" App/BundledIdentity/
-          ls -l App/BundledIdentity
+          mkdir -p "$SRC/App/BundledIdentity"
+          cp "$APP/certificate.p7b" "$APP/leaf.cer" "$APP/private.x963" "$SRC/App/BundledIdentity/"
+          ls -l "$SRC/App/BundledIdentity"
 
-      - name: Generate Xcode project
-        env:
-          TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
-        run: python3 Tools/generate_project.py
-
-      - name: Build (no code signing)
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project TDSCarKit.xcodeproj \
-            -scheme TDSCarKit \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/source \
-            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Package unsigned IPA
+      - name: Generate project
         run: |
           set -euo pipefail
-          APP=$(find build/source/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          echo "app bundle: $APP"
+          cd "$SRC"
+          grep -c kove321RRS App/MotorcycleProfile.swift
+          grep -c "kove321RRS = 73" App/ReceiverViewController.swift
+          TDS_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC python3 Tools/generate_project.py
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cd "$SRC"
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -derivedDataPath build/source PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP=$(find "$SRC/build/source/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -n 1)
           mkdir -p Payload
           cp -R "$APP" Payload/
-          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "Payload/$(basename "$APP")/Info.plist")
-          echo "bundle id: $BUNDLE"
-          zip -qry CarWithin-unsigned.ipa Payload
-          ls -lh CarWithin-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "Payload/$(basename "$APP")/Info.plist"
+          zip -qry CarWithin-1.2.1-kove321RRS-unsigned.ipa Payload
+          ls -lh CarWithin-1.2.1-kove321RRS-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CarWithin-unsigned-ipa
-          path: CarWithin-unsigned.ipa
+          name: CarWithin-1.2.1-kove321RRS-ipa
+          path: CarWithin-1.2.1-kove321RRS-unsigned.ipa
