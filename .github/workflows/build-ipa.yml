@@ -1,3 +1,32 @@
+name: Build unsigned IPA (321RR-S)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode
+        run: xcodebuild -version
+
+      - name: Fetch upstream v1.2.1
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          curl -sSL -o /tmp/cw.tar.gz https://codeload.github.com/xmz28/CarWithin/tar.gz/refs/tags/v1.2.1
+          tar -xzf /tmp/cw.tar.gz -C build
+          SRC="$(find "$PWD/build" -maxdepth 1 -type d -name 'CarWithin-*' | head -n 1)"
+          test -n "$SRC"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+
+      - name: Apply Kove 321RR-S patch
+        run: python3 kove321rrs.py "$SRC"
 
       - name: Fetch MFi identity
         run: |
