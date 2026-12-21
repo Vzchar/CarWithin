@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """在 CarWithin v1.2.1 源码树上打补丁：
-1) 新增「凯越 321RR-S（思骑）」档：ThinkerRide 传输、1280x484 原生画布、蓝牙可选。
+1) 新增「凯越 321RR-S（思骑）」档：ThinkerRide 传输、1280x640 帧（思骑协议固定尺寸）、
+   CarPlay 画布 16:7 后纵向压进仪表可见的 1280x484，蓝牙可选。
 2) 蓝牙耳机呼出 Siri 导致进程被挂起的问题：音频中断期间用后台任务桥接；
    仪表连接失败后在前台自动重连。
 用法: python3 kove321rrs.py <源码根目录>
@@ -284,10 +285,10 @@ def main():
         '.kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL"]',
         '.kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL",\n'
         '            .kove321RRS: "凯越 321RR-S（思骑）"]')
-    # 1280x484：直接按仪表可见比例出画，不再靠补黑边
+    # 1280x640：思骑协议固定帧尺寸（SiqiKoveProtocol.width/height）
     rep("App/MotorcycleProfile.swift",
         "case .kove650, .kove450R: return 640;",
-        "case .kove321RRS: return 484; case .kove650, .kove450R: return 640;")
+        "case .kove321RRS, .kove650, .kove450R: return 640;")
     rep("App/MotorcycleProfile.swift",
         "    var byteCatBLE: Bool { self == .kove450Rally }",
         "    /// 321RR-S 允许不选蓝牙，靠仪表自行回连。\n"
@@ -296,7 +297,7 @@ def main():
     rep("App/MotorcycleProfile.swift",
         '        if transport == .thinkerRide { text += "\\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }',
         '        if self == .kove321RRS {\n'
-        '            return CWL("先彻底退出凯越官方 App，让 iPhone 加入仪表 Wi-Fi，在仪表长按左侧手把「上键」进入投屏，再在这里启动 CarPlay。输出 1280×484（按仪表可见比例原生出画，不补黑边，避免整帧被仪表缩放导致变形）；若上下仍被裁切，可在「显示区域」里加边距。蓝牙可不选，仪表会自行回连。")\n'
+        '            return CWL("先彻底退出凯越官方 App，让 iPhone 加入仪表 Wi-Fi，在仪表上进入投屏，再在这里启动 CarPlay。帧尺寸按思骑协议固定 1280×640，CarPlay 画布取 16:7（1280×560）后纵向压进仪表可见的 1280×484 区域，抵消仪表整帧缩放导致的横向拉伸。蓝牙可不选，仪表会自行回连。")\n'
         '        }\n'
         '        if transport == .thinkerRide { text += "\\n" + CWL("先扫描并选择自己的仪表蓝牙。连接会执行配对和投屏启停，请按仪表提示确认。") }')
 
@@ -332,6 +333,66 @@ def main():
     rep("App/ReceiverConfiguration.swift",
         "            if profile.transport == .thinkerRide && motorcycleBluetoothID == nil {",
         "            if profile.transport == .thinkerRide && profile.usesThinkerBLE && motorcycleBluetoothID == nil {")
+
+    # ---- 2.5 思骑画幅：16:7 画布 + 压进 1280x484 可见区 ----
+    # 帧本身必须是 1280x640（思骑协议固定），CarPlay 画布留出上下各 40px 变成 1280x560，
+    # 再把整帧纵向压到 640*484/560 ≈ 553 高居中放进 640 帧，等效于画布 560 -> 484。
+    rep("App/DisplayViewArea.swift",
+        "        case cfmoto800NKAdvancedOutputID: return DisplayViewArea(top: 22)\n",
+        "        case cfmoto800NKAdvancedOutputID: return DisplayViewArea(top: 22)\n"
+        "        // 凯越 321RR-S（思骑）：画布取 16:7，仪表可见区是中间 1280x484\n"
+        "        case 73: return DisplayViewArea(top: 40, bottom: 40)\n")
+    rep("App/MotorcycleOutput.swift",
+        "import CoreImage\nimport Foundation\n",
+        "import Accelerate\nimport CoreImage\nimport Foundation\n")
+    rep("App/MotorcycleOutput.swift",
+        '        private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {\n'
+        "            let width = encodeWidth, height = encodeHeight\n",
+        '        private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {\n'
+        "            let width = encodeWidth, height = encodeHeight\n"
+        "            // 凯越 321RR-S（思骑）：仪表把整帧铺到自己面板上，可见的只有中间 1280×484，\n"
+        "            // 不先把 16:7 画布纵向压进去，画面会被仪表横向拉宽。\n"
+        "            if profile == .kove321RRS { return try siqiSqueezed(image) }\n")
+    rep("App/MotorcycleOutput.swift",
+        "        private func logCodecFailure(_ stage: String, _ error: Error) {",
+        '        /// 把 1280×640 帧（其中 1280×560 是 CarPlay 画布）纵向压到 640*484/560 ≈ 553 高居中，\n'
+        "        /// 让画布正好落在仪表可见的 78..562 这段里，其他区域留黑。\n"
+        "        private func siqiSqueezed(_ image: CVPixelBuffer) throws -> CVPixelBuffer {\n"
+        "            let width = encodeWidth, height = encodeHeight\n"
+        "            var buffer: CVPixelBuffer?\n"
+        "            let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary\n"
+        "            guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,\n"
+        "                                      attributes, &buffer) == kCVReturnSuccess, let buffer else {\n"
+        '                throw ConfigurationError("\u65e0\u6cd5\u5206\u914d\\(profile.title)\u7f29\u653e\u753b\u9762")\n'
+        "            }\n"
+        "            CVPixelBufferLockBaseAddress(image, .readOnly)\n"
+        "            CVPixelBufferLockBaseAddress(buffer, [])\n"
+        "            defer {\n"
+        "                CVPixelBufferUnlockBaseAddress(buffer, [])\n"
+        "                CVPixelBufferUnlockBaseAddress(image, .readOnly)\n"
+        "            }\n"
+        "            guard let source = CVPixelBufferGetBaseAddress(image), let target = CVPixelBufferGetBaseAddress(buffer) else {\n"
+        '                throw ConfigurationError("\u65e0\u6cd5\u9501\u5b9a\\(profile.title)\u753b\u9762")\n'
+        "            }\n"
+        "            let sourceWidth = CVPixelBufferGetWidth(image), sourceHeight = CVPixelBufferGetHeight(image)\n"
+        "            let rowBytes = CVPixelBufferGetBytesPerRow(buffer)\n"
+        "            let scaledHeight = Int((Double(height) * 484.0 / 560.0).rounded()) & ~1\n"
+        "            let top = (height - scaledHeight) / 2\n"
+        "            memset(target, 0, CVPixelBufferGetDataSize(buffer))\n"
+        "            var input = vImage_Buffer(data: source, height: vImagePixelCount(sourceHeight),\n"
+        "                                      width: vImagePixelCount(sourceWidth), rowBytes: CVPixelBufferGetBytesPerRow(image))\n"
+        "            let scratch = UnsafeMutableRawPointer.allocate(byteCount: scaledHeight * rowBytes, alignment: 64)\n"
+        "            defer { scratch.deallocate() }\n"
+        "            var output = vImage_Buffer(data: scratch, height: vImagePixelCount(scaledHeight),\n"
+        "                                       width: vImagePixelCount(width), rowBytes: rowBytes)\n"
+        "            guard vImageScale_ARGB8888(&input, &output, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError else {\n"
+        '                throw ConfigurationError("\u65e0\u6cd5\u7f29\u653e\\(profile.title)\u753b\u9762")\n'
+        "            }\n"
+        "            memcpy(target.advanced(by: top * rowBytes), scratch, scaledHeight * rowBytes)\n"
+        "            return buffer\n"
+        "        }\n"
+        "\n"
+        "        private func logCodecFailure(_ stage: String, _ error: Error) {")
 
     # ---- 3. 菜单项 ----
     rep("App/ReceiverViewController.swift",
