@@ -433,7 +433,103 @@ def main():
         "            }\n"
         "            self.stop()\n")
 
-    # ---- 5. 后台保持：HFP 中断桥接 ----
+    # ---- 5. 思骑推流背压：仪表跟不上只丢帧，不判死会话（对齐 MoTou 的拥塞处理）----
+    # 5.1 只等可写、不写字节：写不进去就整帧丢弃，不会留下半帧让仪表解析错位。
+    rep("App/TailingSocket.swift",
+        "    func close() {\n"
+        "        lock.lock()\n"
+        "        let fd = descriptor\n",
+        "    /// 只等仪表 socket 可写，不写入任何字节。写不进去时调用方应整帧丢弃，\n"
+        "    /// 避免半帧写出去让仪表按帧头解析错位。\n"
+        "    func waitWritable(timeout: TimeInterval) throws {\n"
+        "        let fd = try duplicate()\n"
+        "        defer { release(fd) }\n"
+        "        try wait(fd, events: Int16(POLLOUT), deadline: Self.now + timeout, operation: CWL(\"等待仪表接收视频\"))\n"
+        "    }\n"
+        "\n"
+        "    func close() {\n"
+        "        lock.lock()\n"
+        "        let fd = descriptor\n")
+
+    rep("App/ThinkerRideConnection.swift",
+        "    func send(_ frame: Data) throws {\n",
+        "    /// 仪表暂时不收视频时返回 false：此时尚未写入任何字节，可以安全丢弃整帧。\n"
+        "    func waitVideoWritable(timeout: TimeInterval) -> Bool {\n"
+        "        condition.lock(); let socket = video; condition.unlock()\n"
+        "        guard let socket else { return true }\n"
+        "        do { try socket.waitWritable(timeout: timeout); return true } catch { return false }\n"
+        "    }\n"
+        "\n"
+        "    func send(_ frame: Data) throws {\n")
+
+    rep("App/MotorcycleOutput.swift",
+        "        private var skipping = false\n",
+        "        private var skipping = false\n"
+        "        /// 仪表写不进去的连续次数：优先丢帧，连续 8 次（约 3 秒）才让上层重连。\n"
+        "        private var videoStalls = 0\n")
+
+    rep("App/MotorcycleOutput.swift",
+        "        func rejectKoveCodec() {\n",
+        "        /// 仪表暂时不收视频：丢掉这一帧并请求新的关键帧，会话继续。\n"
+        "        /// 返回 true 表示连续丢帧太久（约 3 秒），调用方应结束会话交给自动重连。\n"
+        "        private func videoDropped() -> Bool {\n"
+        "            let count = lock.withLock { () -> Int in\n"
+        "                skipping = true\n"
+        "                videoStalls += 1\n"
+        "                return videoStalls\n"
+        "            }\n"
+        '            if count == 1 { onLog("\\(profile.title)仪表暂时不接收视频，已丢弃画面并请求关键帧") }\n'
+        "            requestKeyframe()\n"
+        "            return count >= 8\n"
+        "        }\n"
+        "\n"
+        "        private func videoSent() { lock.withLock { videoStalls = 0 } }\n"
+        "\n"
+        "        func rejectKoveCodec() {\n")
+
+    rep("App/MotorcycleOutput.swift",
+        "                            if let erya { try erya.sendH264(recovered.data) }\n"
+        "                            else { try thinker?.send(recovered.data) }\n",
+        "                            if let erya { try erya.sendH264(recovered.data) }\n"
+        "                            else if let thinker {\n"
+        "                                guard thinker.waitVideoWritable(timeout: 1.5) else {\n"
+        '                                    if videoDropped() { throw TailingError.timeout(CWL("仪表长时间不接收视频，重连中")) }\n'
+        "                                    continue\n"
+        "                                }\n"
+        "                                try thinker.send(recovered.data)\n"
+        "                                videoSent()\n"
+        "                            }\n")
+
+    rep("App/MotorcycleOutput.swift",
+        "                        if let erya { try erya.sendH264(result.data) }\n"
+        "                        else { try thinker?.send(result.data) }\n",
+        "                        if let erya { try erya.sendH264(result.data) }\n"
+        "                        else if let thinker {\n"
+        "                            // 思骑仪表读得慢时不能阻塞等 5 秒：写不进去就丢帧，稍后再来。\n"
+        "                            guard thinker.waitVideoWritable(timeout: 0.4) else {\n"
+        '                                if videoDropped() { throw TailingError.timeout(CWL("仪表长时间不接收视频，重连中")) }\n'
+        "                                continue\n"
+        "                            }\n"
+        "                            try thinker.send(result.data)\n"
+        "                            videoSent()\n"
+        "                        }\n")
+
+    # ---- 6. 输出失败也接上自动重连 ----
+    rep("App/ReceiverViewController.swift",
+        "        receiver.onMotorcycleState = { [weak self] message in\n"
+        "            guard let self, self.running, self.outputMode.motorcycleProfile != nil else { return }\n"
+        "            self.updateMotorcycleStatus(message)\n"
+        "        }\n",
+        "        receiver.onMotorcycleState = { [weak self] message in\n"
+        "            guard let self, self.running, self.outputMode.motorcycleProfile != nil else { return }\n"
+        "            self.updateMotorcycleStatus(message)\n"
+        "            // 输出侧失败以前只改状态文字，画面就停在仪表上；这里交给自动重连。\n"
+        '            if message.contains("输出失败") || message.contains("连接失败") || message.contains("failed") {\n'
+        "                self.requestRestart(reason: message)\n"
+        "            }\n"
+        "        }\n")
+
+    # ---- 7. 后台保持：HFP 中断桥接 ----
     (ROOT / "App/BackgroundKeepAlive.swift").write_text(KEEPALIVE, encoding="utf-8")
     APPLIED.append("App/BackgroundKeepAlive.swift")
 
