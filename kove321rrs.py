@@ -529,6 +529,21 @@ def main():
         "            }\n"
         "        }\n")
 
+    # ---- 8. Xcode 26 兼容：拆开触发类型检查超时的表达式 ----
+    # 上游 v1.2.2 的 NinebotVehicleKeyStore 用数组字面量 + allSatisfy 内联闭包，
+    # Xcode 26.6 的 Swift 前端报 "unable to type-check this expression in reasonable time"（exit 65）。
+    rep("App/NinebotVehicleKeyStore.swift",
+        "              [record.confirmedKey, record.pendingKey].allSatisfy({ $0 == nil || $0!.count == 32 || $0!.count == 16 })\n",
+        "              Self.hasValidKeyLength(record.confirmedKey),\n"
+        "              Self.hasValidKeyLength(record.pendingKey)\n")
+    rep("App/NinebotVehicleKeyStore.swift",
+        "    func load(for id: UUID) throws -> Record {",
+        "    private static func hasValidKeyLength(_ key: Data?) -> Bool {\n"
+        "        guard let key else { return true }\n"
+        "        return key.count == 32 || key.count == 16\n"
+        "    }\n\n"
+        "    func load(for id: UUID) throws -> Record {")
+
     # ---- 7. 后台保持：HFP 中断桥接 ----
     (ROOT / "App/BackgroundKeepAlive.swift").write_text(KEEPALIVE, encoding="utf-8")
     APPLIED.append("App/BackgroundKeepAlive.swift")
