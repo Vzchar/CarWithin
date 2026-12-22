@@ -15,11 +15,11 @@ jobs:
       - name: Show Xcode
         run: xcodebuild -version
 
-      - name: Fetch upstream v1.2.1
+      - name: Fetch upstream v1.2.2
         run: |
           set -euo pipefail
           mkdir -p build
-          curl -sSL -o /tmp/cw.tar.gz https://codeload.github.com/xmz28/CarWithin/tar.gz/refs/tags/v1.2.1
+          curl -sSL -o /tmp/cw.tar.gz https://codeload.github.com/xmz28/CarWithin/tar.gz/refs/tags/v1.2.2
           tar -xzf /tmp/cw.tar.gz -C build
           SRC="$(find "$PWD/build" -maxdepth 1 -type d -name 'CarWithin-*' | head -n 1)"
           test -n "$SRC"
@@ -44,6 +44,9 @@ jobs:
           cd "$SRC"
           grep -c kove321RRS App/MotorcycleProfile.swift
           grep -c "kove321RRS = 73" App/ReceiverViewController.swift
+          grep -c "func waitVideoWritable" App/ThinkerRideConnection.swift
+          grep -c "func waitWritable" App/TailingSocket.swift
+          grep -c "private func videoDropped" App/MotorcycleOutput.swift
           TDS_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC python3 Tools/generate_project.py
 
       - name: Build
@@ -59,10 +62,10 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "Payload/$(basename "$APP")/Info.plist"
-          zip -qry CarWithin-1.2.1-kove321RRS-unsigned.ipa Payload
-          ls -lh CarWithin-1.2.1-kove321RRS-unsigned.ipa
+          zip -qry CarWithin-1.2.2-kove321RRS-unsigned.ipa Payload
+          ls -lh CarWithin-1.2.2-kove321RRS-unsigned.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CarWithin-1.2.1-kove321RRS-ipa
-          path: CarWithin-1.2.1-kove321RRS-unsigned.ipa
+          name: CarWithin-1.2.2-kove321RRS-ipa
+          path: CarWithin-1.2.2-kove321RRS-unsigned.ipa
